@@ -79,7 +79,7 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Compiler (autonome : rien à installer chez le joueur)
+      - name: Compiler (autonome, rien à installer chez le joueur)
         run: >
           dotnet publish src/Felix.Launcher/Felix.Launcher.csproj -c Release
           -r ${{ matrix.rid }} --self-contained true
