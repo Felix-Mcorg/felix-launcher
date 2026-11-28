@@ -1,0 +1,235 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:Felix.Launcher.Controls"
+        x:Class="Felix.Launcher.MainWindow"
+        Title="Felix Launcher"
+        Width="1100" Height="680" MinWidth="860" MinHeight="580"
+        WindowStartupLocation="CenterScreen"
+        Background="#1a1226">
+
+  <Grid>
+
+    <!-- ============ Décor : cerisier japonais en blocs, animé ============ -->
+    <c:SakuraScene />
+    <c:SakuraFx IsActive="{Binding AnimationsOn}" />
+
+    <!-- Voile sombre en haut et en bas : les textes restent lisibles -->
+    <Border IsHitTestVisible="False">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Color="#66000000" Offset="0" />
+          <GradientStop Color="#00000000" Offset="0.22" />
+          <GradientStop Color="#00000000" Offset="0.58" />
+          <GradientStop Color="#d9150e20" Offset="1" />
+        </LinearGradientBrush>
+      </Border.Background>
+    </Border>
+
+    <!-- ============ Écran principal : un seul bouton ============ -->
+    <Grid IsVisible="{Binding IsMainVisible}">
+
+      <Button Classes="glass" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,18,18,0"
+              Content="⚙  Paramètres" Command="{Binding OpenSettingsCommand}" />
+
+      <!-- Apparaît seulement quand une nouvelle version du launcher existe -->
+      <Border IsVisible="{Binding UpdateVisible}" HorizontalAlignment="Center" VerticalAlignment="Top"
+              Margin="0,18,0,0" Background="{DynamicResource GlassBrush}" CornerRadius="10" Padding="16,8">
+        <StackPanel Orientation="Horizontal" Spacing="14">
+          <TextBlock Text="{Binding UpdateText}" VerticalAlignment="Center" />
+          <Button Classes="accent" Content="Mettre à jour" Command="{Binding UpdateCommand}" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,52" Spacing="12" Width="460">
+        <Button Classes="play" Content="{Binding PlayText}" Command="{Binding PlayCommand}"
+                HorizontalAlignment="Center" MinWidth="340" />
+        <TextBlock Classes="caption" Text="{Binding ServerCaption}" HorizontalAlignment="Center"
+                   TextAlignment="Center" TextWrapping="Wrap" />
+        <StackPanel IsVisible="{Binding IsBusy}" Spacing="6" Margin="0,6,0,0">
+          <TextBlock Classes="caption" Text="{Binding StepText}" HorizontalAlignment="Center" TextAlignment="Center" />
+          <ProgressBar Value="{Binding ProgressPercent}" Maximum="100" IsIndeterminate="{Binding IsIndeterminate}" />
+          <TextBlock Classes="muted" Text="{Binding Detail}" FontSize="12" HorizontalAlignment="Center"
+                     TextAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+
+    <!-- ============ Paramètres ============ -->
+    <Grid IsVisible="{Binding IsSettingsOpen}" Background="#b3120b1c">
+      <Border Classes="card" Margin="28" MaxWidth="1040" HorizontalAlignment="Center" VerticalAlignment="Stretch">
+        <Grid RowDefinitions="Auto,*">
+
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="26,18,18,6">
+            <TextBlock Classes="h1" Text="Paramètres" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="ghost" Content="←  Retour" Command="{Binding CloseSettingsCommand}" />
+          </Grid>
+
+          <TabControl Grid.Row="1" TabStripPlacement="Left" Margin="12,0,12,12"
+                      SelectedIndex="{Binding SettingsTabIndex, Mode=TwoWay}">
+
+            <!-- ---------- Général ---------- -->
+            <TabItem Header="Général">
+              <ScrollViewer>
+                <StackPanel Margin="20,10,10,10" Spacing="22" MaxWidth="560" HorizontalAlignment="Left">
+
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="h2" Text="Pseudo" />
+                    <TextBox Text="{Binding Username, Mode=TwoWay}" Watermark="Ton pseudo" MaxLength="16" />
+                    <TextBlock Text="{Binding UsernameHint}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted" FontSize="12" Text="3 à 16 caractères : lettres, chiffres ou _" />
+                  </StackPanel>
+
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="h2" Text="{Binding RamText}" />
+                    <Slider Minimum="1" Maximum="16" TickFrequency="1" IsSnapToTickEnabled="True"
+                            Value="{Binding RamGb, Mode=TwoWay}" />
+                    <TextBlock Classes="muted" FontSize="12"
+                               Text="Un modpack complet demande en général 4 à 8 Go. Ne dépasse pas la moitié de la mémoire de ton ordinateur." />
+                  </StackPanel>
+
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="h2" Text="Dossier du jeu" />
+                    <TextBlock Classes="muted" Text="{Binding GameDir}" TextWrapping="Wrap" FontSize="12" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Classes="ghost" Content="Choisir…" Click="OnChooseFolder" />
+                      <Button Classes="ghost" Content="Ouvrir" Command="{Binding OpenFolderCommand}" />
+                      <Button Classes="ghost" Content="Par défaut" Command="{Binding ResetFolderCommand}" />
+                    </StackPanel>
+                  </StackPanel>
+
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <!-- ---------- Serveurs ---------- -->
+            <TabItem Header="Serveurs">
+              <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="20,10,10,10">
+                <TextBlock Grid.Row="0" Classes="muted" Margin="0,0,0,10" TextWrapping="Wrap"
+                           Text="Le serveur sélectionné est celui que lance le bouton JOUER. Chaque serveur a son propre dossier de jeu." />
+                <ListBox Grid.Row="1" ItemsSource="{Binding Servers}"
+                         SelectedItem="{Binding SelectedServer, Mode=TwoWay}" IsEnabled="{Binding IsNotBusy}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Margin="4,6" Spacing="2">
+                        <TextBlock Classes="h2" Text="{Binding Name}" />
+                        <TextBlock Classes="muted" FontSize="12" Text="{Binding Profile.ManifestUrl}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Border Grid.Row="2" Classes="panel" Margin="0,10,0,0">
+                  <StackPanel Spacing="3">
+                    <TextBlock Classes="muted" FontSize="12" Text="{Binding ServerAddress}" />
+                    <TextBlock Text="{Binding ServerMotd}" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted" Text="{Binding ServerPlayers}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+                <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+                  <Button Classes="accent" Content="＋  Ajouter un serveur" Click="OnAddServer" IsEnabled="{Binding IsNotBusy}" />
+                  <Button Classes="ghost" Content="Retirer ce serveur" Command="{Binding RemoveServerCommand}" />
+                </StackPanel>
+              </Grid>
+            </TabItem>
+
+            <!-- ---------- Mods ---------- -->
+            <TabItem Header="Mods">
+              <Grid RowDefinitions="Auto,*" Margin="20,10,10,10">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                  <TextBlock Classes="h2" Text="{Binding FilesTitle}" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="ghost" Content="↻  Actualiser" Command="{Binding RefreshCommand}" />
+                </Grid>
+                <ListBox Grid.Row="1" Classes="files" ItemsSource="{Binding Files}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" Margin="14,0,0,0" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Grid>
+            </TabItem>
+
+            <!-- ---------- Journal ---------- -->
+            <TabItem Header="Journal">
+              <Grid RowDefinitions="Auto,*" Margin="20,10,10,10">
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                  <Button Classes="ghost" Content="Copier" Click="OnCopyLog" />
+                  <Button Classes="ghost" Content="Effacer" Command="{Binding ClearLogCommand}" />
+                  <Button Classes="ghost" Content="Ouvrir le dossier des journaux" Command="{Binding OpenLogsFolderCommand}" />
+                </StackPanel>
+                <TextBox Grid.Row="1" x:Name="LogBox" Text="{Binding LogText, Mode=OneWay}" IsReadOnly="True"
+                         TextWrapping="NoWrap" AcceptsReturn="True"
+                         FontFamily="Consolas, Menlo, DejaVu Sans Mono, monospace" FontSize="12" />
+              </Grid>
+            </TabItem>
+
+            <!-- ---------- Installation ---------- -->
+            <TabItem Header="Installation">
+              <ScrollViewer>
+                <StackPanel Margin="20,10,10,10" Spacing="20" MaxWidth="600" HorizontalAlignment="Left">
+
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="h2" Text="Version" />
+                    <TextBlock Text="{Binding VersionText}" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <Button Classes="ghost" Content="Vérifier les mises à jour" Command="{Binding CheckUpdatesCommand}" />
+                      <Button Classes="accent" Content="Mettre à jour maintenant" Command="{Binding UpdateCommand}"
+                              IsVisible="{Binding UpdateVisible}" />
+                    </StackPanel>
+                    <TextBlock Classes="muted" Text="{Binding UpdateStatusText}" TextWrapping="Wrap" />
+                  </StackPanel>
+
+                  <Border Classes="panel" IsVisible="{Binding IsNotManaged}">
+                    <TextBlock TextWrapping="Wrap" Classes="muted"
+                               Text="Le launcher a été ouvert sans le démarreur : les options d'installation (dossier, mises à jour automatiques, désinstallation) sont indisponibles. Ouvre-le avec FelixLauncher-Setup." />
+                  </Border>
+
+                  <StackPanel Spacing="8" IsEnabled="{Binding IsManaged}">
+                    <TextBlock Classes="h2" Text="Dossier d'installation" />
+                    <TextBlock Classes="muted" Text="{Binding InstallRoot}" TextWrapping="Wrap" FontSize="12" />
+                    <Button Classes="ghost" Content="Déplacer l'installation…" Click="OnMoveInstall" HorizontalAlignment="Left" />
+                    <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                               Text="Le launcher se ferme, l'installation est déplacée, puis il se rouvre. Tes mondes et tes mods (dossier du jeu) ne bougent pas." />
+                  </StackPanel>
+
+                  <StackPanel Spacing="8" IsEnabled="{Binding IsManaged}">
+                    <TextBlock Classes="h2" Text="Mises à jour et raccourcis" />
+                    <CheckBox IsChecked="{Binding AutoUpdate, Mode=TwoWay}"
+                              Content="Mettre à jour le launcher automatiquement à chaque ouverture" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Classes="ghost" Content="Créer les raccourcis" Command="{Binding CreateShortcutsCommand}" />
+                      <Button Classes="ghost" Content="Supprimer les raccourcis" Command="{Binding RemoveShortcutsCommand}" />
+                    </StackPanel>
+                  </StackPanel>
+
+                  <StackPanel Spacing="8" IsEnabled="{Binding IsManaged}">
+                    <TextBlock Classes="h2" Text="Désinstaller" />
+                    <Button Classes="danger" Content="Désinstaller Felix Launcher…" Command="{Binding ShowUninstallCommand}"
+                            HorizontalAlignment="Left" />
+                    <Border Classes="warn" IsVisible="{Binding IsUninstallPanelVisible}">
+                      <StackPanel Spacing="10">
+                        <TextBlock TextWrapping="Wrap" Text="Le launcher, le démarreur et les raccourcis seront supprimés de cet ordinateur." />
+                        <CheckBox IsChecked="{Binding DeleteGameData, Mode=TwoWay}"
+                                  Content="Supprimer aussi mes fichiers de jeu (mods, mondes, configurations)" />
+                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding GameDataWarning}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <Button Classes="danger" Content="Oui, désinstaller" Command="{Binding ConfirmUninstallCommand}" />
+                          <Button Classes="ghost" Content="Annuler" Command="{Binding CancelUninstallCommand}" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+          </TabControl>
+        </Grid>
+      </Border>
+    </Grid>
+
+  </Grid>
+</Window>
