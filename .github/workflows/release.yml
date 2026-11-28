@@ -1,130 +1,248 @@
 name: Publier le launcher
 
-# Une nouvelle version est publiée AUTOMATIQUEMENT à chaque envoi sur la branche main.
-# Son numéro = contenu du fichier VERSION (ex. « 1.0 ») + numéro d'exécution : 1.0.1, 1.0.2, 1.0.3...
-# Pour passer à 1.1.x ou 2.0.x, change simplement le contenu du fichier VERSION.
-# On peut aussi la lancer à la main (onglet Actions) avec un numéro précis, ou en créant un tag vX.Y.Z.
+# Se lance quand tu crées un tag (ex. v1.0.0) ou à la main depuis l'onglet Actions (avec un numéro de version).
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-    paths-ignore:
-      - "**.md"
-      - "LISEZMOI.txt"
   workflow_dispatch:
     inputs:
       version:
-        description: "Numéro de version (ex. 1.2.0). Vide = numéro automatique."
-        required: false
+        description: "Numéro de version (ex. 1.0.0)"
+        required: true
 
 permissions:
   contents: write
 
-concurrency:
-  group: release-launcher
-  cancel-in-progress: false
+env:
+  MACOS_MIN: "12.0"
 
 jobs:
-  version:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: ver
-        shell: bash
-        env:
-          INPUT_VERSION: ${{ github.event.inputs.version }}
-        run: |
-          if [ -n "$INPUT_VERSION" ]; then
-            v="$INPUT_VERSION"
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            v="${GITHUB_REF_NAME}"
-          else
-            base="$(tr -d '[:space:]' < VERSION)"
-            v="${base}.${GITHUB_RUN_NUMBER}"
-          fi
-          v="${v#v}"
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "Version : $v"
-
-  test:
-    needs: version
+  release-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
-      - run: dotnet test
 
-  build:
-    needs: [version, test]
+      - name: Numéro de version
+        id: ver
+        shell: pwsh
+        run: |
+          $raw = "${{ github.event.inputs.version || github.ref_name }}"
+          $v = $raw.TrimStart('v')
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Tests
+        run: dotnet test
+
+      - name: "Compiler (Windows, autonome, rien à installer chez le joueur)"
+        run: dotnet publish src/Felix.Launcher/Felix.Launcher.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ steps.ver.outputs.version }} -o publish
+
+      - name: Zip et empreinte SHA-256
+        shell: pwsh
+        run: |
+          Compress-Archive -Path publish\* -DestinationPath FelixLauncher-win-x64.zip
+          $hash = (Get-FileHash FelixLauncher-win-x64.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  FelixLauncher-win-x64.zip" | Out-File -FilePath FelixLauncher-win-x64.zip.sha256 -Encoding ascii -NoNewline
+
+      - name: Publier dans les Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Felix Launcher ${{ steps.ver.outputs.version }}
+          body: |
+            Le démarreur (`FelixLauncher-Setup`, dépôt felix-launcher-bootstrap) télécharge cette version automatiquement.
+          files: |
+            FelixLauncher-win-x64.zip
+            FelixLauncher-win-x64.zip.sha256
+
+  release-mac:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    env:
+      OUT: publish-${{ matrix.rid }}
+      ASSET: FelixLauncher-${{ matrix.rid }}.zip
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Numéro de version
+        id: ver
+        run: |
+          RAW="${{ github.event.inputs.version || github.ref_name }}"
+          V="${RAW#v}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: "Compiler (macOS ${{ matrix.rid }}, autonome)"
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ env.MACOS_MIN }}
+        run: >
+          dotnet publish src/Felix.Launcher/Felix.Launcher.csproj
+          -c Release -r ${{ matrix.rid }} --self-contained true
+          -p:SupportedOSPlatformVersion=${{ env.MACOS_MIN }}
+          -p:Version=${{ steps.ver.outputs.version }}
+          -o "$OUT"
+
+      - name: Nom de l'exécutable
+        id: exe
+        run: |
+          NAME=$(dotnet msbuild src/Felix.Launcher/Felix.Launcher.csproj -getProperty:AssemblyName)
+          echo "Exécutable attendu : $NAME"
+          if [ ! -f "$OUT/$NAME" ]; then
+            echo "::error::$NAME introuvable dans $OUT"
+            ls -la "$OUT"
+            exit 1
+          fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Vérifier la version minimale de macOS des binaires
+        run: |
+          LIMIT="${MACOS_MIN%%.*}"
+          BAD=0
+          while IFS= read -r f; do
+            file "$f" | grep -q 'Mach-O' || continue
+            MIN=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2; exit}')
+            [ -z "$MIN" ] && MIN=$(otool -l "$f" | awk '/LC_VERSION_MIN_MACOSX/{getline; getline; print $2; exit}')
+            echo "minos=${MIN:-?}  $f"
+            if [ -n "$MIN" ] && [ "${MIN%%.*}" -gt "$LIMIT" ]; then
+              echo "::error::$f exige macOS $MIN (> $MACOS_MIN)"
+              BAD=1
+            fi
+          done < <(find "$OUT" -type f)
+          exit $BAD
+
+      - name: Empaqueter en .app, Zip et empreinte SHA-256
+        run: |
+          EXE="${{ steps.exe.outputs.name }}"
+          APP_DIR="FelixLauncher.app"
+          mkdir -p "$APP_DIR/Contents/MacOS"
+          cp -R "$OUT"/* "$APP_DIR/Contents/MacOS/"
+          chmod +x "$APP_DIR/Contents/MacOS/$EXE"
+          cat <<EOF > "$APP_DIR/Contents/Info.plist"
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>$EXE</string>
+            <key>CFBundleIdentifier</key>
+            <string>org.felixmc.launcher</string>
+            <key>CFBundleName</key>
+            <string>Felix Launcher</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${{ steps.ver.outputs.version }}</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>$MACOS_MIN</string>
+          </dict>
+          </plist>
+          EOF
+          ditto -c -k --sequesterRsrc "$APP_DIR" "$ASSET"
+          shasum -a 256 "$ASSET" > "$ASSET.sha256"
+
+      - name: Publier dans les Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Felix Launcher ${{ steps.ver.outputs.version }}
+          files: |
+            ${{ env.ASSET }}
+            ${{ env.ASSET }}.sha256
+
+  release-linux:
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { rid: win-x64, os: ubuntu-latest, exe: FelixLauncher.exe, required: true }
-          - { rid: linux-x64, os: ubuntu-latest, exe: FelixLauncher, required: false }
-          - { rid: osx-arm64, os: macos-latest, exe: FelixLauncher, required: false }
-          - { rid: osx-x64, os: macos-latest, exe: FelixLauncher, required: false }
-    runs-on: ${{ matrix.os }}
-    # Windows est obligatoire. Si Linux ou macOS échoue, la publication continue sans eux
-    # (regarde alors l'onglet Actions : la ligne en échec te dit pourquoi).
-    continue-on-error: ${{ !matrix.required }}
+          - rid: linux-x64
+            runner: ubuntu-latest
+            appimage_arch: x86_64
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+            appimage_arch: aarch64
+    env:
+      OUT: publish-${{ matrix.rid }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
 
-      - name: Compiler (autonome, rien à installer chez le joueur)
-        run: >
-          dotnet publish src/Felix.Launcher/Felix.Launcher.csproj -c Release
-          -r ${{ matrix.rid }} --self-contained true
-          -p:Version=${{ needs.version.outputs.version }}
-          -o publish
-
-      - name: Signature locale (obligatoire sur les Mac Apple Silicon)
-        if: startsWith(matrix.rid, 'osx')
-        run: codesign --force --sign - "publish/${{ matrix.exe }}" || true
-
-      - name: Zip et empreinte SHA-256
-        shell: bash
+      - name: Numéro de version
+        id: ver
         run: |
-          name="FelixLauncher-${{ matrix.rid }}.zip"
-          if [ "${{ matrix.rid }}" != "win-x64" ]; then chmod +x "publish/${{ matrix.exe }}"; fi
-          (cd publish && zip -r -q "../$name" .)
-          hash="$(shasum -a 256 "$name" | cut -d' ' -f1)"
-          printf "%s  %s" "$hash" "$name" > "$name.sha256"
-          ls -la
+          RAW="${{ github.event.inputs.version || github.ref_name }}"
+          V="${RAW#v}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - name: Installer les outils AppImage
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl file
+
+      - name: "Compiler (Linux ${{ matrix.rid }}, autonome)"
+        run: dotnet publish src/Felix.Launcher/Felix.Launcher.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:Version=${{ steps.ver.outputs.version }} -o "$OUT"
+
+      - name: Nom de l'exécutable
+        id: exe
+        run: |
+          NAME=$(dotnet msbuild src/Felix.Launcher/Felix.Launcher.csproj -getProperty:AssemblyName)
+          echo "Exécutable attendu : $NAME"
+          if [ ! -f "$OUT/$NAME" ]; then
+            echo "::error::$NAME introuvable dans $OUT"
+            ls -la "$OUT"
+            exit 1
+          fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Créer .AppImage, archive .tar.gz et empreintes SHA-256
+        run: |
+          EXE="${{ steps.exe.outputs.name }}"
+          # 1. Archive .tar.gz (pour le démarreur automatique)
+          tar -czf FelixLauncher-${{ matrix.rid }}.tar.gz -C "$OUT" .
+          sha256sum FelixLauncher-${{ matrix.rid }}.tar.gz > FelixLauncher-${{ matrix.rid }}.tar.gz.sha256
+          # 2. Exécutable autonome .AppImage (pour lancement direct au double-clic)
+          mkdir -p AppDir/usr/bin
+          cp -R "$OUT"/* AppDir/usr/bin/
+          chmod +x "AppDir/usr/bin/$EXE"
+          cat <<EOF > AppDir/AppRun
+          #!/bin/sh
+          HERE="\$(dirname "\$(readlink -f "\${0}")")"
+          exec "\${HERE}/usr/bin/$EXE" "\$@"
+          EOF
+          chmod +x AppDir/AppRun
+          cat <<EOF > AppDir/felix-launcher.desktop
+          [Desktop Entry]
+          Name=Felix Launcher
+          Exec=$EXE
+          Icon=felix-launcher
+          Type=Application
+          Categories=Game;
+          EOF
+          printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82' > AppDir/felix-launcher.png
+          curl -fSL "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.appimage_arch }}.AppImage" -o appimagetool
+          chmod +x appimagetool
+          ARCH=${{ matrix.appimage_arch }} ./appimagetool --appimage-extract-and-run AppDir "FelixLauncher-${{ matrix.rid }}.AppImage"
+          sha256sum "FelixLauncher-${{ matrix.rid }}.AppImage" > "FelixLauncher-${{ matrix.rid }}.AppImage.sha256"
+
+      - name: Publier dans les Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: launcher-${{ matrix.rid }}
-          path: |
-            FelixLauncher-${{ matrix.rid }}.zip
-            FelixLauncher-${{ matrix.rid }}.zip.sha256
-
-  release:
-    needs: [version, build]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: launcher-*
-          merge-multiple: true
-          path: dist
-
-      - run: ls -la dist
-
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ needs.version.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          name: Felix Launcher ${{ needs.version.outputs.version }}
-          body: |
-            Version ${{ needs.version.outputs.version }}, publiée automatiquement.
-            Le démarreur (dépôt felix-launcher-bootstrap) télécharge cette version tout seul.
-          files: dist/*
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Felix Launcher ${{ steps.ver.outputs.version }}
+          files: |
+            FelixLauncher-${{ matrix.rid }}.tar.gz
+            FelixLauncher-${{ matrix.rid }}.tar.gz.sha256
+            FelixLauncher-${{ matrix.rid }}.AppImage
+            FelixLauncher-${{ matrix.rid }}.AppImage.sha256
