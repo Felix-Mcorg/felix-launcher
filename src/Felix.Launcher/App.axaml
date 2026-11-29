@@ -1,0 +1,206 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Felix.Launcher.App"
+             RequestedThemeVariant="Dark">
+
+  <!-- ==================== COULEURS DU LAUNCHER ====================
+       Thème « cerisier » : prune de nuit + rose sakura.
+       Pour changer le look, modifie uniquement ces valeurs. -->
+  <Application.Resources>
+    <!-- Couleur d'accent de tout le système (curseur, cases à cocher, sélections) -->
+    <Color x:Key="SystemAccentColor">#ff8fb8</Color>
+    <Color x:Key="SystemAccentColorLight1">#ffa9c9</Color>
+    <Color x:Key="SystemAccentColorLight2">#ffc0d8</Color>
+    <Color x:Key="SystemAccentColorLight3">#ffd6e6</Color>
+    <Color x:Key="SystemAccentColorDark1">#e9709e</Color>
+    <Color x:Key="SystemAccentColorDark2">#c9547f</Color>
+    <Color x:Key="SystemAccentColorDark3">#a03c64</Color>
+
+    <SolidColorBrush x:Key="AccentBrush" Color="#ff8fb8" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#ffa9c9" />
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#e9709e" />
+    <SolidColorBrush x:Key="AccentEdgeBrush" Color="#b8456f" />
+    <SolidColorBrush x:Key="AccentDisabledBrush" Color="#6a4a62" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#2a0f1d" />
+
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#f2211733" />
+    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#2b1f40" />
+    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#38294f" />
+    <SolidColorBrush x:Key="BorderBrushSoft" Color="#46345f" />
+    <SolidColorBrush x:Key="GlassBrush" Color="#99150e20" />
+    <SolidColorBrush x:Key="GlassHoverBrush" Color="#cc2b1f40" />
+
+    <SolidColorBrush x:Key="TextBrush" Color="#f8eef9" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#b8a4c6" />
+    <SolidColorBrush x:Key="SuccessBrush" Color="#7ee0a3" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#ffc27a" />
+    <SolidColorBrush x:Key="DangerBrush" Color="#ff6b86" />
+    <SolidColorBrush x:Key="DangerEdgeBrush" Color="#a83348" />
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+
+    <!-- Cartes -->
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushSoft}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="14" />
+    </Style>
+    <Style Selector="Border.panel">
+      <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="14" />
+    </Style>
+    <Style Selector="Border.warn">
+      <Setter Property="Background" Value="#3b2a1c" />
+      <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="14" />
+    </Style>
+
+    <!-- Textes -->
+    <Style Selector="TextBlock.h1">
+      <Setter Property="FontSize" Value="24" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBlock.h2">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="Foreground" Value="#f1e2f3" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Gros bouton JOUER : un « bloc » rose avec une arête plus sombre dessous -->
+    <Style Selector="Button.play">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentEdgeBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,6" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="FontSize" Value="26" />
+      <Setter Property="FontWeight" Value="ExtraBold" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="48,18" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.play:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentEdgeBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="Button.play:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentPressedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentEdgeBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="Button.play:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentDisabledBrush}" />
+      <Setter Property="BorderBrush" Value="#4a3345" />
+      <Setter Property="Foreground" Value="#d9c4d6" />
+    </Style>
+
+    <!-- Boutons « verre » posés sur le décor (Paramètres) -->
+    <Style Selector="Button.glass">
+      <Setter Property="Background" Value="{DynamicResource GlassBrush}" />
+      <Setter Property="BorderBrush" Value="#55ffffff" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="16,10" />
+    </Style>
+    <Style Selector="Button.glass:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GlassHoverBrush}" />
+      <Setter Property="BorderBrush" Value="#88ffffff" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <!-- Boutons discrets des pages de paramètres -->
+    <Style Selector="Button.ghost">
+      <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="14,9" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#241a35" />
+      <Setter Property="Foreground" Value="#7d6b8c" />
+    </Style>
+
+    <!-- Bouton principal des pages de paramètres (rose) -->
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="14,9" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentDisabledBrush}" />
+      <Setter Property="Foreground" Value="#d9c4d6" />
+    </Style>
+
+    <!-- Bouton dangereux (désinstaller) -->
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="{DynamicResource DangerEdgeBrush}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="14,9" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.danger:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#4a2a33" />
+      <Setter Property="Foreground" Value="#a98a93" />
+    </Style>
+
+    <!-- Onglets des paramètres -->
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="Padding" Value="16,10" />
+    </Style>
+    <Style Selector="TabItem:selected">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Listes -->
+    <Style Selector="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.files ListBoxItem">
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+
+    <!-- Barre de progression -->
+    <Style Selector="ProgressBar">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Background" Value="#55ffffff" />
+      <Setter Property="MinHeight" Value="8" />
+      <Setter Property="Height" Value="8" />
+    </Style>
+  </Application.Styles>
+</Application>

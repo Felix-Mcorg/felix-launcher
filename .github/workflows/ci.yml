@@ -1,0 +1,21 @@
+name: CI
+
+# Teste sur les trois systèmes à chaque envoi. Une croix sur Linux ou macOS ne bloque PAS les publications
+# (elle t'indique seulement qu'un test dépend de Windows).
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet test
