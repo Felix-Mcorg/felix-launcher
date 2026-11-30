@@ -1,5 +1,9 @@
 name: Publier le launcher
 
+# Une nouvelle version est publiée AUTOMATIQUEMENT à chaque envoi sur la branche main.
+# Son numéro = contenu du fichier VERSION (ex. « 1.0 ») + numéro d'exécution : 1.0.1, 1.0.2, 1.0.3...
+# Pour passer à 1.1.x ou 2.0.x, change simplement le contenu du fichier VERSION.
+# On peut aussi la lancer à la main (onglet Actions) avec un numéro précis, ou en créant un tag vX.Y.Z.
 on:
   push:
     branches: [main]
@@ -29,7 +33,7 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: ver
         shell: bash
         env:
@@ -51,8 +55,8 @@ jobs:
     needs: version
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
       - run: dotnet test
@@ -68,12 +72,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ !matrix.required }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
 
-      - name: Compiler (${{ matrix.rid }})
+      - name: Compiler (autonome, rien à installer chez le joueur)
         run: >
           dotnet publish src/Felix.Launcher/Felix.Launcher.csproj -c Release
           -r ${{ matrix.rid }} --self-contained true
@@ -88,6 +92,7 @@ jobs:
           (cd publish && zip -r -q "../$name" .)
           hash="$(shasum -a 256 "$name" | cut -d' ' -f1)"
           printf "%s  %s" "$hash" "$name" > "$name.sha256"
+          ls -la
 
       - uses: actions/upload-artifact@v4
         with:
@@ -98,12 +103,12 @@ jobs:
 
   build-mac:
     needs: [version, test]
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
 
