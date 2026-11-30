@@ -1,9 +1,5 @@
 name: Publier le launcher
 
-# Une nouvelle version est publiée AUTOMATIQUEMENT à chaque envoi sur la branche main.
-# Son numéro = contenu du fichier VERSION (ex. « 1.0 ») + numéro d'exécution : 1.0.1, 1.0.2, 1.0.3...
-# Pour passer à 1.1.x ou 2.0.x, change simplement le contenu du fichier VERSION.
-# On peut aussi la lancer à la main (onglet Actions) avec un numéro précis, ou en créant un tag vX.Y.Z.
 on:
   push:
     branches: [main]
@@ -23,6 +19,9 @@ permissions:
 concurrency:
   group: release-launcher
   cancel-in-progress: false
+
+env:
+  MACOS_MIN: "12.0"
 
 jobs:
   version:
@@ -58,7 +57,7 @@ jobs:
           dotnet-version: "10.0.x"
       - run: dotnet test
 
-  build:
+  build-win-linux:
     needs: [version, test]
     strategy:
       fail-fast: false
@@ -66,29 +65,20 @@ jobs:
         include:
           - { rid: win-x64, os: ubuntu-latest, exe: FelixLauncher.exe, required: true }
           - { rid: linux-x64, os: ubuntu-latest, exe: FelixLauncher, required: false }
-          - { rid: osx-arm64, os: macos-latest, exe: FelixLauncher, required: false }
-          - { rid: osx-x64, os: macos-latest, exe: FelixLauncher, required: false }
     runs-on: ${{ matrix.os }}
-    # Windows est obligatoire. Si Linux ou macOS échoue, la publication continue sans eux
-    # (regarde alors l'onglet Actions : la ligne en échec te dit pourquoi).
     continue-on-error: ${{ !matrix.required }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
 
-      - name: Compiler (autonome, rien à installer chez le joueur)
+      - name: Compiler (${{ matrix.rid }})
         run: >
           dotnet publish src/Felix.Launcher/Felix.Launcher.csproj -c Release
           -r ${{ matrix.rid }} --self-contained true
           -p:Version=${{ needs.version.outputs.version }}
           -o publish
-
-      - name: Signature locale (obligatoire sur les Mac Apple Silicon)
-        if: startsWith(matrix.rid, 'osx')
-        run: codesign --force --sign - "publish/${{ matrix.exe }}" || true
 
       - name: Zip et empreinte SHA-256
         shell: bash
@@ -98,7 +88,6 @@ jobs:
           (cd publish && zip -r -q "../$name" .)
           hash="$(shasum -a 256 "$name" | cut -d' ' -f1)"
           printf "%s  %s" "$hash" "$name" > "$name.sha256"
-          ls -la
 
       - uses: actions/upload-artifact@v4
         with:
@@ -107,8 +96,73 @@ jobs:
             FelixLauncher-${{ matrix.rid }}.zip
             FelixLauncher-${{ matrix.rid }}.zip.sha256
 
+  build-mac:
+    needs: [version, test]
+    runs-on: macos-15
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Compiler et empaqueter macOS (arm64 et x64)
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ env.MACOS_MIN }}
+        run: |
+          for RID in osx-arm64 osx-x64; do
+            echo "=== Compilation pour $RID ==="
+            OUT="publish-$RID"
+            ASSET="FelixLauncher-$RID.zip"
+            APP_DIR="FelixLauncher-$RID.app"
+
+            dotnet publish src/Felix.Launcher/Felix.Launcher.csproj \
+              -c Release -r "$RID" --self-contained true \
+              -p:SupportedOSPlatformVersion=${{ env.MACOS_MIN }} \
+              -p:Version=${{ needs.version.outputs.version }} \
+              -o "$OUT"
+
+            mkdir -p "$APP_DIR/Contents/MacOS"
+            cp -R "$OUT"/* "$APP_DIR/Contents/MacOS/"
+            chmod +x "$APP_DIR/Contents/MacOS/FelixLauncher"
+
+            cat <<EOF > "$APP_DIR/Contents/Info.plist"
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>FelixLauncher</string>
+            <key>CFBundleIdentifier</key>
+            <string>org.felixmc.launcher</string>
+            <key>CFBundleName</key>
+            <string>Felix Launcher</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${{ needs.version.outputs.version }}</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>$MACOS_MIN</string>
+          </dict>
+          </plist>
+          EOF
+
+            codesign --force --deep --sign - "$APP_DIR" || true
+            ditto -c -k --sequesterRsrc "$APP_DIR" "$ASSET"
+            hash="$(shasum -a 256 "$ASSET" | cut -d' ' -f1)"
+            printf "%s  %s" "$hash" "$ASSET" > "$ASSET.sha256"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-macos
+          path: |
+            FelixLauncher-osx-*.zip
+            FelixLauncher-osx-*.zip.sha256
+
   release:
-    needs: [version, build]
+    needs: [version, build-win-linux, build-mac]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
