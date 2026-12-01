@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- L'application : interface Avalonia, pour Windows, Linux et macOS.
+       Le fichier produit s'appelle FelixLauncher.exe (Windows) ou FelixLauncher (Linux, macOS) : c'est ce que lance le démarreur. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>FelixLauncher</AssemblyName>
+    <RootNamespace>Felix.Launcher</RootNamespace>
+    <!-- Numéro de version : fixé automatiquement par la compilation GitHub (-p:Version=1.0.NN).
+         « 0.0.0 » = lancé depuis le code source (affiché « dev », sans proposition de mise à jour). -->
+    <Version>0.0.0</Version>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+        <Company>Felix-Mcorg</Company>
+    <Product>Felix Launcher</Product>
+    <Copyright>Copyright (c) 2026 Felix-Mcorg</Copyright>
+    <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
+    <Description>Felix Launcher : launcher Minecraft</Description>
+    <AssemblyTitle>Felix Launcher</AssemblyTitle>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.*" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.*" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.*" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Felix.Core\Felix.Core.csproj" />
+    <ProjectReference Include="..\Felix.Minecraft\Felix.Minecraft.csproj" />
+  </ItemGroup>
+</Project>

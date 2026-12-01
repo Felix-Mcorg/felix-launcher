@@ -1,0 +1,169 @@
+name: Publier le launcher
+
+# Une nouvelle version est publiée AUTOMATIQUEMENT à chaque envoi sur la branche main.
+# Son numéro = contenu du fichier VERSION (ex. « 1.0 ») + numéro d'exécution : 1.0.1, 1.0.2, 1.0.3...
+# Pour passer à 1.1.x ou 2.0.x, change simplement le contenu du fichier VERSION.
+# On peut aussi la lancer à la main (onglet Actions) avec un numéro précis, ou en créant un tag vX.Y.Z.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore:
+      - "**.md"
+      - "LISEZMOI.txt"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version (ex. 1.2.0). Vide = numéro automatique."
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-launcher
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            v="$INPUT_VERSION"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            v="${GITHUB_REF_NAME}"
+          else
+            base="$(tr -d '[:space:]' < VERSION)"
+            v="${base}.${GITHUB_RUN_NUMBER}"
+          fi
+          v="${v#v}"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Version : $v"
+
+  test:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet test
+
+  build:
+    needs: [version, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, os: ubuntu-latest, exe: FelixLauncher.exe, required: true }
+          - { rid: linux-x64, os: ubuntu-latest, exe: FelixLauncher, required: false }
+    runs-on: ${{ matrix.os }}
+    # Windows est obligatoire. Si Linux ou macOS échoue, la publication continue sans eux
+    # (regarde alors l'onglet Actions : la ligne en échec te dit pourquoi).
+    continue-on-error: ${{ !matrix.required }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Compiler (autonome, rien à installer chez le joueur)
+        run: >
+          dotnet publish src/Felix.Launcher/Felix.Launcher.csproj -c Release
+          -r ${{ matrix.rid }} --self-contained true
+          -p:Version=${{ needs.version.outputs.version }}
+          -o publish
+
+      - name: Zip et empreinte SHA-256
+        shell: bash
+        run: |
+          name="FelixLauncher-${{ matrix.rid }}.zip"
+          if [ "${{ matrix.rid }}" != "win-x64" ]; then chmod +x "publish/${{ matrix.exe }}"; fi
+          (cd publish && zip -r -q "../$name" .)
+          hash="$(shasum -a 256 "$name" | cut -d' ' -f1)"
+          printf "%s  %s" "$hash" "$name" > "$name.sha256"
+          ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-${{ matrix.rid }}
+          path: |
+            FelixLauncher-${{ matrix.rid }}.zip
+            FelixLauncher-${{ matrix.rid }}.zip.sha256
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: launcher-*
+          merge-multiple: true
+          path: dist
+
+      - run: ls -la dist
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Felix Launcher ${{ needs.version.outputs.version }}
+          body: |
+            Version ${{ needs.version.outputs.version }}, publiée automatiquement.
+            Le démarreur (dépôt felix-launcher-bootstrap) télécharge cette version tout seul.
+          files: dist/*
+
+  # macOS est publié APRÈS la release (Windows et Linux d'abord) : les machines macOS de GitHub sont parfois longues
+  # à démarrer et ne doivent pas bloquer le reste. Les fichiers macOS sont ajoutés à la release dès qu'ils sont prêts.
+  build-mac:
+    needs: [version, release]
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    runs-on: macos-15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Compiler (autonome, rien à installer chez le joueur)
+        run: >
+          dotnet publish src/Felix.Launcher/Felix.Launcher.csproj -c Release
+          -r ${{ matrix.rid }} --self-contained true
+          -p:Version=${{ needs.version.outputs.version }}
+          -o publish
+
+      - name: Signature locale (obligatoire sur les Mac Apple Silicon)
+        run: codesign --force --sign - "publish/FelixLauncher" || true
+
+      - name: Zip et empreinte SHA-256
+        shell: bash
+        run: |
+          name="FelixLauncher-${{ matrix.rid }}.zip"
+          chmod +x "publish/FelixLauncher"
+          (cd publish && zip -r -q "../$name" .)
+          hash="$(shasum -a 256 "$name" | cut -d' ' -f1)"
+          printf "%s  %s" "$hash" "$name" > "$name.sha256"
+          ls -la
+
+      - name: Ajouter à la release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.version.outputs.version }}
+          files: |
+            FelixLauncher-${{ matrix.rid }}.zip
+            FelixLauncher-${{ matrix.rid }}.zip.sha256
